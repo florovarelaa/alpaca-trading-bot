@@ -36,6 +36,7 @@ Thumbs.db
 
 # Data files
 data/
+!data/trades/.gitkeep
 *.csv
 *.json.bak
 backtest-results/

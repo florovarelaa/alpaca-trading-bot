@@ -9,6 +9,7 @@ import { Trade, PerformanceMetricsCalculator } from './performance-metrics';
 import config from '../config/config';
 import logger from '../utils/logger';
 import { formatCurrency, formatPercent } from '../utils/helpers';
+import { csvTradeLogger, TradeRecord } from '../utils/csv-logger';
 
 /**
  * Backtest configuration
@@ -133,10 +134,68 @@ export class BacktestEngine {
         winRate: metrics.winRate,
         sharpeRatio: metrics.sharpeRatio,
       });
+
+      // Export trades to CSV
+      if (process.env.EXPORT_TRADES_CSV !== 'false' && trades.length > 0) {
+        this.exportTradesToCSV(trades);
+      }
     } catch (error: any) {
       console.error('\n❌ Backtest failed:', error.message);
       logger.error('Backtest failed', { error: error.message });
       throw error;
+    }
+  }
+
+  /**
+   * Export backtest trades to CSV
+   */
+  private exportTradesToCSV(trades: Trade[]): void {
+    try {
+      // Convert Trade objects to TradeRecord format for CSV
+      const tradeRecords: TradeRecord[] = trades.map(trade => {
+        const holdingTimeMs = trade.exitTime.getTime() - trade.entryTime.getTime();
+        const holdingTimeHours = holdingTimeMs / (1000 * 60 * 60);
+
+        // Calculate fees (assumed already included in pnl, but we'll estimate)
+        const tradingFee = this.config.tradingFeePercent / 100;
+        const entryFee = trade.quantity * trade.entryPrice * tradingFee;
+        const exitFee = trade.quantity * trade.exitPrice * tradingFee;
+        const totalFees = entryFee + exitFee;
+        const grossPnL = trade.pnl + totalFees;
+
+        return {
+          timestamp: trade.exitTime,
+          action: trade.side,
+          symbol: this.config.symbol,
+          entryTime: trade.entryTime,
+          exitTime: trade.exitTime,
+          entryPrice: trade.entryPrice,
+          exitPrice: trade.exitPrice,
+          quantity: trade.quantity,
+          grossPnL: grossPnL,
+          fees: totalFees,
+          netPnL: trade.pnl,
+          pnlPercent: trade.pnlPercent,
+          reason: trade.reason,
+          strategy: `SMA(${this.config.shortSmaPeriod}/${this.config.longSmaPeriod})`,
+          holdingTimeHours: holdingTimeHours,
+        };
+      });
+
+      // Create strategy name for filename
+      const strategyName = `SMA_${this.config.shortSmaPeriod}_${this.config.longSmaPeriod}`;
+
+      // Export to CSV
+      const csvPath = csvTradeLogger.exportBacktestTrades(
+        tradeRecords,
+        strategyName,
+        this.config.timeframe
+      );
+
+      console.log(`\n📊 Trades exported to CSV: ${csvPath}`);
+    } catch (error) {
+      logger.error('Failed to export trades to CSV', { error });
+      console.error('⚠️  Warning: Failed to export trades to CSV');
     }
   }
 
