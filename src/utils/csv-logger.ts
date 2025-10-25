@@ -213,6 +213,92 @@ export class CSVTradeLogger {
       throw error;
     }
   }
+
+  /**
+   * Export monthly performance metrics to CSV
+   */
+  exportMonthlyPerformance(
+    monthlyMetrics: any[],
+    strategyName: string,
+    timeframe: string
+  ): string {
+    try {
+      const tradesDir = this.ensureTradesDirectory();
+
+      // Create filename with timestamp and strategy params
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').split('T')[0];
+      const timeNow = new Date().toISOString().replace(/[:.]/g, '-').split('T')[1].substring(0, 6);
+      const filename = `monthly_performance_${strategyName}_${timeframe}_${timestamp}_${timeNow}.csv`;
+      const filePath = path.join(tradesDir, filename);
+
+      // Build CSV content
+      let csvContent = '';
+
+      // Header
+      if (this.includeHeader) {
+        const headers = [
+          'month',
+          'start_date',
+          'end_date',
+          'total_trades',
+          'winning_trades',
+          'losing_trades',
+          'win_rate',
+          'gross_profit',
+          'gross_loss',
+          'net_pnl',
+          'cumulative_pnl',
+          'roi_percent',
+          'cumulative_roi_percent',
+          'max_drawdown',
+          'largest_win',
+          'largest_loss',
+          'starting_capital',
+          'ending_capital',
+        ];
+        csvContent += headers.join(this.csvDelimiter) + '\n';
+      }
+
+      // Data rows
+      for (const month of monthlyMetrics) {
+        const values = [
+          month.month,
+          month.startDate.toISOString().split('T')[0],
+          month.endDate.toISOString().split('T')[0],
+          month.totalTrades,
+          month.winningTrades,
+          month.losingTrades,
+          month.winRate.toFixed(2),
+          month.grossProfit.toFixed(2),
+          month.grossLoss.toFixed(2),
+          month.netPnL.toFixed(2),
+          month.cumulativePnL.toFixed(2),
+          month.roi.toFixed(2),
+          month.cumulativeROI.toFixed(2),
+          month.maxDrawdown.toFixed(2),
+          month.largestWin.toFixed(2),
+          month.largestLoss.toFixed(2),
+          month.startingCapital.toFixed(2),
+          month.endingCapital.toFixed(2),
+        ];
+        csvContent += values.join(this.csvDelimiter) + '\n';
+      }
+
+      // Write to file
+      fs.writeFileSync(filePath, csvContent, 'utf-8');
+
+      logger.info('Monthly performance exported to CSV', {
+        file: filename,
+        monthCount: monthlyMetrics.length,
+        path: filePath,
+      });
+
+      return filePath;
+    } catch (error) {
+      logger.error('Failed to export monthly performance to CSV', { error });
+      throw error;
+    }
+  }
 }
 
 // Export singleton instance

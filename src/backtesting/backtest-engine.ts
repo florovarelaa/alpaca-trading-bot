@@ -6,6 +6,7 @@
 import { Bar, dataService } from '../services/data-service';
 import { SMACrossoverStrategy } from '../strategies/sma-crossover';
 import { Trade, PerformanceMetricsCalculator } from './performance-metrics';
+import { MonthlyPerformanceCalculator } from './monthly-performance';
 import config from '../config/config';
 import logger from '../utils/logger';
 import { formatCurrency, formatPercent } from '../utils/helpers';
@@ -46,6 +47,7 @@ export class BacktestEngine {
   private config: BacktestConfig;
   private strategy: SMACrossoverStrategy;
   private metricsCalculator: PerformanceMetricsCalculator;
+  private monthlyCalculator: MonthlyPerformanceCalculator;
 
   constructor(backtestConfig: BacktestConfig) {
     this.config = backtestConfig;
@@ -54,6 +56,7 @@ export class BacktestEngine {
       backtestConfig.longSmaPeriod
     );
     this.metricsCalculator = new PerformanceMetricsCalculator();
+    this.monthlyCalculator = new MonthlyPerformanceCalculator();
   }
 
   /**
@@ -110,6 +113,13 @@ export class BacktestEngine {
       // Print results
       this.metricsCalculator.printMetrics(metrics);
 
+      // Calculate and print monthly performance
+      const monthlyMetrics = this.monthlyCalculator.calculateMonthlyBreakdown(
+        trades,
+        this.config.startingCapital
+      );
+      this.monthlyCalculator.printMonthlyMetrics(monthlyMetrics);
+
       // Print sample trades
       if (trades.length > 0) {
         console.log('📝 SAMPLE TRADES (First 10):');
@@ -138,6 +148,7 @@ export class BacktestEngine {
       // Export trades to CSV
       if (process.env.EXPORT_TRADES_CSV !== 'false' && trades.length > 0) {
         this.exportTradesToCSV(trades);
+        this.exportMonthlyPerformanceToCSV(monthlyMetrics);
       }
     } catch (error: any) {
       console.error('\n❌ Backtest failed:', error.message);
@@ -196,6 +207,32 @@ export class BacktestEngine {
     } catch (error) {
       logger.error('Failed to export trades to CSV', { error });
       console.error('⚠️  Warning: Failed to export trades to CSV');
+    }
+  }
+
+  /**
+   * Export monthly performance to CSV
+   */
+  private exportMonthlyPerformanceToCSV(monthlyMetrics: any[]): void {
+    try {
+      if (monthlyMetrics.length === 0) {
+        return;
+      }
+
+      // Create strategy name for filename
+      const strategyName = `SMA_${this.config.shortSmaPeriod}_${this.config.longSmaPeriod}`;
+
+      // Export to CSV
+      const csvPath = csvTradeLogger.exportMonthlyPerformance(
+        monthlyMetrics,
+        strategyName,
+        this.config.timeframe
+      );
+
+      console.log(`📊 Monthly performance exported to CSV: ${csvPath}`);
+    } catch (error) {
+      logger.error('Failed to export monthly performance to CSV', { error });
+      console.error('⚠️  Warning: Failed to export monthly performance to CSV');
     }
   }
 
